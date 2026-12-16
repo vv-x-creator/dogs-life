@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8">
+  <!-- viewport-fit=cover: sivu käyttää myös puhelimen "loven" ympäristön -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#bfe3ff">
+  <title>Koirapiha</title>
+  <link rel="stylesheet" href="style.css">
+
+  <!-- Import map kertoo selaimelle, mistä "three" löytyy.
+       Three.js on tallennettu repoon (vendor/), joten sivu ei riipu ulkoisista palvelimista. -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/build/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <div id="hud">
+    <h1>Koirapiha</h1>
+    <p id="hint">Napauta koiraa!</p>
+  </div>
+
+  <div id="loading">Koira on tulossa pihalle…</div>
+  <div id="hearts"></div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
