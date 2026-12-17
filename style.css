@@ -14,6 +14,7 @@ html, body {
 }
 
 #scene {
+  touch-action: none;
   position: fixed;
   inset: 0;
   width: 100%;
@@ -51,7 +52,7 @@ html, body {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 24px 24px max(48px, env(safe-area-inset-bottom));
+  padding: 24px 24px calc(max(16px, env(safe-area-inset-bottom)) + 110px);
   text-align: center;
   font-size: 18px;
   color: #2b4a1f;
@@ -85,4 +86,140 @@ html, body {
   15%  { transform: translate(-50%, -80%) scale(1.15); opacity: 1; }
   70%  { opacity: 1; }
   100% { transform: translate(calc(-50% + var(--drift, 0px)), -320%) scale(0.9); opacity: 0; }
+}
+
+/* --- Koiran nimilappu (sijainti päivitetään JavaScriptillä joka kuvassa) --- */
+
+#nametag {
+  position: fixed;
+  left: 0;
+  top: 0;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #3a2a1a;
+  font-weight: 700;
+  font-size: 15px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s;
+  white-space: nowrap;
+}
+
+#nametag.visible { opacity: 1; }
+
+/* --- Alapaneeli: mittarit ja Ruoki-nappi --- */
+
+#panel {
+  position: fixed;
+  left: 50%;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 24px));
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.82);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+
+.meters {
+  flex: 1;
+  display: grid;
+  gap: 8px;
+}
+
+.meter {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.meter .label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #3d4a35;
+}
+
+.bar {
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  width: 50%;
+  border-radius: 999px;
+  transition: width 0.4s, background-color 0.4s;
+}
+
+.fill.fullness { background: #e9a23b; }
+.fill.happiness { background: #ff5d7a; }
+.fill.low { background: #c94a3a; }
+
+#feed {
+  flex: none;
+  /* Vähintään 44 px korkea, jotta nappia on helppo painaa sormella */
+  min-height: 52px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 16px;
+  background: #4f9d3a;
+  color: #fff;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  box-shadow: 0 3px 0 #3a7a2a;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+#feed:active { transform: translateY(2px); box-shadow: 0 1px 0 #3a7a2a; }
+#feed:disabled { opacity: 0.55; cursor: default; }
+#feed.attention:not(:disabled) { animation: pulse 1.2s ease-in-out infinite; }
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+/* --- Ilmoitus ("Luna ei ole nyt nälkäinen.") --- */
+
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 100px);
+  transform: translate(-50%, 10px);
+  max-width: calc(100% - 32px);
+  padding: 10px 18px;
+  border-radius: 14px;
+  background: rgba(40, 50, 35, 0.88);
+  color: #fff;
+  font-size: 16px;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s, transform 0.3s;
+}
+
+#toast.visible { opacity: 1; transform: translate(-50%, 0); }
+
+/* --- Matalat ruudut (esim. puhelin vaakatasossa): pienemmät tekstit ja paneeli --- */
+
+@media (max-height: 500px) {
+  #hud h1 { font-size: 20px; }
+  #hint { font-size: 13px; margin-top: 2px; }
+  #panel { padding: 8px 12px; bottom: max(8px, env(safe-area-inset-bottom)); }
+  .meters { gap: 4px; }
+  .meter .label { font-size: 13px; }
+  #feed { min-height: 44px; font-size: 16px; }
+  #toast { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 76px); }
 }

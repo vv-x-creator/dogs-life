@@ -2,16 +2,28 @@
 
 Virtuaalinen koirapiha suvun koirille. Tehdään vaiheittain.
 
-**Vaihe 1 (nyt):** yksi koira seisoo pihalla ja tekee idle-animaatiota. Kun koiraa napauttaa,
-se vuorotellen hyppää tai heiluttaa häntää, ja ilmaan nousee sydän.
+- **Vaihe 1:** yksi koira pihalla. Napautus saa koiran hyppäämään, ja ilmaan nousee sydän.
+- **Vaihe 2 (nyt):** rapsutus ja ruokinta.
+  - *Rapsutus:* vedä sormella koiran päällä. Koira laskee päänsä, häntä heiluu ja sydämiä nousee.
+  - *Ruokinta:* Ruoki-napista kuppi täyttyy, ja koira kävelee syömään.
+  - *Mittarit:* kylläisyys ja ilo laskevat hitaasti oikean ajan mukaan, myös silloin kun sivu on kiinni.
+    Ne tallentuvat selaimeen (localStorage), eli jokaisella laitteella on toistaiseksi oma Luna.
+    Yhteiset tiedot tulevat Supabase-vaiheessa.
+
+Koira on **Luna** (westie). Malli on Shiba Inu, jonka turkki on värjätty valkoiseksi koodissa
+(`main.js`, kohta `colors`).
 
 ## Tiedostot
 
 | Tiedosto | Mitä se tekee |
 | --- | --- |
-| `index.html` | Sivun runko. Import map kertoo, mistä Three.js ladataan. |
-| `style.css` | Ulkoasu, puhelinasetukset ja sydänanimaatio. |
-| `main.js` | 3D-näkymä: piha, koiran lataus, animaatiot ja napautukset. |
+| `index.html` | Sivun runko: 3D-kangas, mittarit ja napit. Import map kertoo, mistä Three.js ladataan. |
+| `style.css` | Ulkoasu, puhelinasetukset ja animaatiot (sydämet, napin sykkiminen). |
+| `main.js` | Kokoaa osat yhteen: kamera, sormen eleet (napautus vai rapsutus), ruokinta, animaatiosilmukka. |
+| `js/dog.js` | Koira: mallin lataus, värit, animaatiot, kävely, syöminen ja hännän heilutus. |
+| `js/yard.js` | Piha ja ruokakuppi. |
+| `js/state.js` | Kylläisyys- ja ilomittarit, niiden laskeminen ajan myötä ja tallennus. |
+| `js/ui.js` | Mittarit, Ruoki-nappi, ilmoitukset, nimilappu ja sydämet. |
 | `assets/dog.glb` | Koiran 3D-malli animaatioineen. |
 | `vendor/three/` | Three.js-kirjasto (vain tarvittavat tiedostot). |
 | `.nojekyll` | Kertoo GitHub Pagesille, että tiedostot julkaistaan sellaisenaan. |

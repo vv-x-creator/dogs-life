@@ -24,11 +24,27 @@
 
   <div id="hud">
     <h1>Koirapiha</h1>
-    <p id="hint">Napauta koiraa!</p>
+    <p id="hint">Napauta tai rapsuta koiraa!</p>
   </div>
 
-  <div id="loading">Koira on tulossa pihalle…</div>
+  <div id="nametag"></div>
   <div id="hearts"></div>
+  <div id="loading">Koira on tulossa pihalle…</div>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <div id="panel">
+    <div class="meters">
+      <div class="meter">
+        <span class="label">Kylläisyys</span>
+        <div class="bar"><div class="fill fullness" id="fullness"></div></div>
+      </div>
+      <div class="meter">
+        <span class="label">Ilo</span>
+        <div class="bar"><div class="fill happiness" id="happiness"></div></div>
+      </div>
+    </div>
+    <button id="feed" type="button">Ruoki</button>
+  </div>
 
   <script type="module" src="main.js"></script>
 </body>
