@@ -13,7 +13,15 @@ export function createUI() {
   const nameTag = $('nametag');
   const hint = $('hint');
   const loading = $('loading');
+  const tricksSheet = $('tricks');
+  const tricksList = $('tricks-list');
+  const tricksStatus = $('tricks-status');
+  const tricksTitle = $('tricks-title');
+  const tricksCount = $('tricks-count');
   let toastTimer = 0;
+
+  // Temppulista suljetaan ruksista. Lista ei peitä koiraa, joten harjoittelua voi seurata.
+  $('tricks-close').addEventListener('click', () => { tricksSheet.hidden = true; });
 
   return {
     // Sydän nousee annetusta ruudun kohdasta (CSS-pikseleinä).
@@ -34,6 +42,82 @@ export function createUI() {
       happinessBar.classList.toggle('low', state.happiness < 30);
       // Nälkäisen koiran Ruoki-nappi sykkii, jotta sen huomaa.
       feedButton.classList.toggle('attention', state.fullness < 30);
+    },
+
+    // Puhekupla (esim. "Hau!") annetussa ruudun kohdassa.
+    say(text, x, y) {
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble';
+      bubble.textContent = text;
+      bubble.style.left = `${x}px`;
+      bubble.style.top = `${y}px`;
+      heartLayer.appendChild(bubble);
+      bubble.addEventListener('animationend', () => bubble.remove());
+    },
+
+    onTricksOpen(callback) {
+      $('tricks-open').addEventListener('click', () => {
+        tricksSheet.hidden = false;
+        callback();
+      });
+    },
+
+    closeTricks() {
+      tricksSheet.hidden = true;
+    },
+
+    get tricksOpen() {
+      return !tricksSheet.hidden;
+    },
+
+    // Piirtää temppulistan. rows: [{ id, name, skill, learned, locked }]
+    // onAction(action, id) kutsutaan, kun painetaan "Harjoittele" tai "Näytä".
+    renderTricks({ dogName, rows, status, canAct }, onAction) {
+      // Genetiivi: Luna → Lunan, Väinö → Väinön (toimii vokaaliin päättyville nimille).
+      tricksTitle.textContent = `${dogName}n temput`;
+      tricksStatus.textContent = status || '';
+      tricksStatus.hidden = !status;
+      const learned = rows.filter((r) => r.learned).length;
+      tricksCount.textContent = `${learned}/${rows.length}`;
+
+      tricksList.replaceChildren(...rows.map((row) => {
+        const li = document.createElement('li');
+        li.className = `trick${row.learned ? ' learned' : ''}${row.locked ? ' locked' : ''}`;
+
+        const info = document.createElement('div');
+        info.className = 'trick-info';
+        const name = document.createElement('div');
+        name.className = 'trick-name';
+        name.textContent = row.locked ? '???' : row.name;
+        const detail = document.createElement('div');
+        detail.className = 'trick-detail';
+        if (row.learned) {
+          detail.textContent = 'Osaa! ✓';
+        } else if (row.locked) {
+          detail.textContent = 'Opitaan myöhemmin';
+        } else {
+          const bar = document.createElement('div');
+          bar.className = 'bar small';
+          const fill = document.createElement('div');
+          fill.className = 'fill skill';
+          fill.style.width = `${Math.round(row.skill)}%`;
+          bar.appendChild(fill);
+          detail.append(bar, ` ${Math.round(row.skill)} %`);
+        }
+        info.append(name, detail);
+        li.appendChild(info);
+
+        if (!row.locked) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = row.learned ? 'show' : 'practice';
+          button.textContent = row.learned ? 'Näytä' : 'Harjoittele';
+          button.disabled = !canAct || row.disabled;
+          button.addEventListener('click', () => onAction(row.learned ? 'show' : 'practice', row.id));
+          li.appendChild(button);
+        }
+        return li;
+      }));
     },
 
     onFeed(callback) {

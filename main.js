@@ -1,17 +1,23 @@
-// Koirapiha, vaihe 2: rapsutus ja ruokinta.
+// Koirapiha, vaihe 3: temppujen oppiminen.
 //
 // Tämä tiedosto kokoaa osat yhteen:
-//   js/yard.js   piha ja ruokakuppi
-//   js/dog.js    koiran malli, animaatiot ja käyttäytyminen
-//   js/state.js  kylläisyys- ja ilomittarit sekä niiden tallennus
-//   js/ui.js     mittarit, napit ja sydämet ruudulla
-// Täällä hoidetaan kamera, sormen eleet (napautus vai rapsutus) ja animaatiosilmukka.
+//   js/yard.js    piha ja ruokakuppi
+//   js/dog.js     koiran malli, animaatiot ja käyttäytyminen (myös temppujen liikkeet)
+//   js/state.js   mittarit, temppujen taidot ja niiden tallennus
+//   js/tricks.js  temppujen oppimisen säännöt
+//   js/ui.js      mittarit, napit, temppulista ja sydämet ruudulla
+// Täällä hoidetaan kamera, sormen eleet (napautus vai rapsutus), ruokinta, harjoittelu
+// ja animaatiosilmukka.
 
 import * as THREE from 'three';
 import { buildYard } from './js/yard.js';
 import { Dog } from './js/dog.js';
 import { createUI } from './js/ui.js';
 import { loadState, saveState, decay, add } from './js/state.js';
+import {
+  TRICKS, TRAINING, skillOf, isLearned, nextTrick, learnedTricks,
+  cannotPracticeReason, rollPractice, recordPractice,
+} from './js/tricks.js';
 
 // Koiran tiedot. Kun pihalle tulee kolme koiraa, tähän tulee lista.
 const DOG = {
@@ -93,6 +99,11 @@ function toScreen(point) {
 function heartFromHead() {
   const p = toScreen(dog.headPosition(_v));
   ui.spawnHeart(p.x, p.y);
+}
+
+function sayAboveHead(text) {
+  const p = toScreen(dog.headPosition(_v));
+  ui.say(text, p.x, p.y - 30);
 }
 
 // ---------------------------------------------------------------------------
@@ -217,6 +228,103 @@ ui.onFeed(async () => {
   ui.setFeedEnabled(true);
 });
 
+// ---------------------------------------------------------------------------
+// Temput: harjoittelu ja näyttäminen
+// ---------------------------------------------------------------------------
+
+const trickHooks = { say: sayAboveHead };
+
+function trainingStatus() {
+  const reason = cannotPracticeReason(state, DOG.name);
+  if (reason) return reason;
+  if (!nextTrick(state)) return `${DOG.name} osaa kaikki temput! 🎉`;
+  // Sarja nollautuu, jos edellisestä harjoituksesta on kulunut lepoajan verran.
+  const fresh = Date.now() - state.training.lastAt > TRAINING.restMinutes * 60 * 1000;
+  const left = TRAINING.practicesBeforeRest - (fresh ? 0 : state.training.streak);
+  // Suomessa "1 harjoitusta" kuulostaa oudolta, joten yksi kirjoitetaan auki.
+  const amount = left === 1 ? 'yhden harjoituksen' : `${left} harjoitusta`;
+  return `${DOG.name} jaksaa vielä ${amount} ennen lepoa.`;
+}
+
+let lastTricksView = '';
+
+function renderTricks() {
+  const next = nextTrick(state);
+  const practiceBlocked = cannotPracticeReason(state, DOG.name) !== null;
+  const rows = TRICKS.map((trick) => {
+    const learned = isLearned(state, trick.id);
+    return {
+      id: trick.id,
+      name: trick.name,
+      skill: skillOf(state, trick.id),
+      learned,
+      locked: !learned && trick !== next,
+      disabled: !learned && practiceBlocked,
+    };
+  });
+  const view = { dogName: DOG.name, rows, status: trainingStatus(), canAct: dog.ready && !dog.busy };
+  // Piirretään uudelleen vain, jos jokin muuttui: muuten kesken olevan napin painallus voisi kadota.
+  const signature = JSON.stringify(view);
+  if (signature === lastTricksView) return;
+  lastTricksView = signature;
+  ui.renderTricks(view, onTrickAction);
+}
+
+async function onTrickAction(action, id) {
+  if (!dog.ready || dog.busy) return;
+  const trick = TRICKS.find((t) => t.id === id);
+
+  if (action === 'show') {
+    const done = dog.performTrick(id, trickHooks);
+    renderTricks(); // napit pois päältä tempun ajaksi
+    await done;
+    add(state, 'happiness', 1);
+    changed();
+    heartFromHead();
+    renderTricks();
+    return;
+  }
+
+  decay(state);
+  const reason = cannotPracticeReason(state, DOG.name);
+  if (reason) {
+    ui.toast(reason);
+    renderTricks();
+    return;
+  }
+
+  const success = rollPractice(state, trick);
+  const done = success ? dog.performTrick(id, trickHooks) : dog.confused(trickHooks);
+  renderTricks();
+  await done;
+
+  const { learnedNow, tired } = recordPractice(state, trick, success);
+  // Palkkioksi herkku: vähän kylläisyyttä ja iloa.
+  add(state, 'fullness', 2);
+  add(state, 'happiness', success ? 3 : 1);
+  changed();
+
+  if (learnedNow) {
+    ui.toast(`${DOG.name} oppi uuden tempun: ${trick.name}! 🎉`, 3500);
+    for (let i = 0; i < 6; i++) setTimeout(heartFromHead, i * 150);
+  } else if (success) {
+    ui.toast(`Hienoa! ${trick.name} sujuu jo ${Math.round(skillOf(state, trick.id))} %.`);
+    heartFromHead();
+  } else {
+    ui.toast(`${DOG.name} ei vielä ihan ymmärtänyt. Yritä uudestaan!`);
+  }
+  if (tired) {
+    setTimeout(() => ui.toast(`${DOG.name} väsyi. Pidetään ${TRAINING.restMinutes} minuutin tauko.`, 3500), 2800);
+  }
+  renderTricks();
+}
+
+ui.onTricksOpen(() => {
+  renderTricks();
+  resize();
+});
+document.getElementById('tricks-close').addEventListener('click', () => resize());
+
 // Tallennetaan myös, kun sivu suljetaan tai siirretään taustalle.
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
@@ -231,6 +339,11 @@ document.addEventListener('visibilitychange', () => {
 
 const hud = document.getElementById('hud');
 const panel = document.getElementById('panel');
+const sheetCard = document.querySelector('#tricks .sheet-card');
+
+// Kameran tavoitearvot. Animaatiosilmukka liu'uttaa kameran niitä kohti, jolloin
+// esim. temppulistan avautuminen ei saa kuvaa hyppäämään.
+const cam = { dist: 0, shift: 0, targetDist: 0, targetShift: 0 };
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -240,7 +353,9 @@ function resize() {
   // Vapaa alue otsikon ja alapaneelin välissä: koira ja kuppi sovitetaan siihen,
   // etteivät ne jää tekstien tai nappien alle.
   const freeTop = hud.getBoundingClientRect().bottom + 8;
-  const freeBottom = panel.getBoundingClientRect().top - 8;
+  // Jos temppulista on auki, koira sovitetaan listan yläpuolelle.
+  const bottomEl = ui.tricksOpen ? sheetCard : panel;
+  const freeBottom = bottomEl.getBoundingClientRect().top - 8;
   const freeH = Math.max(h * 0.4, freeBottom - freeTop);
 
   // Kuinka kaukana kameran pitää olla, jotta näkymä (VIEW_W × VIEW_H yksikköä)
@@ -253,15 +368,32 @@ function resize() {
     (VIEW_W / 2) / (tanHalf * camera.aspect),
   );
 
+  cam.targetDist = dist;
+  // Kuvan keskikohta siirretään vapaan alueen keskelle (ei ruudun keskelle).
+  cam.targetShift = (freeTop + freeBottom) / 2 - h / 2;
+  if (!cam.dist) {
+    cam.dist = cam.targetDist;
+    cam.shift = cam.targetShift;
+  }
+  applyCamera();
+}
+
+function applyCamera() {
+  const w = window.innerWidth, h = window.innerHeight;
   cameraTarget.set(0.1, 0.5, 0.4);
   const dir = new THREE.Vector3(0, 0.42, 1).normalize();
-  camera.position.copy(cameraTarget).addScaledVector(dir, dist);
+  camera.position.copy(cameraTarget).addScaledVector(dir, cam.dist);
   camera.lookAt(cameraTarget);
-
-  // Siirretään kuvan keskikohta vapaan alueen keskelle (ei ruudun keskelle).
-  const shift = (freeTop + freeBottom) / 2 - h / 2;
-  camera.setViewOffset(w, h, 0, -shift, w, h);
+  camera.setViewOffset(w, h, 0, -cam.shift, w, h);
   camera.updateProjectionMatrix();
+}
+
+function smoothCamera(dt) {
+  const k = Math.min(1, dt * 6);
+  if (Math.abs(cam.dist - cam.targetDist) < 1e-3 && Math.abs(cam.shift - cam.targetShift) < 0.5) return;
+  cam.dist += (cam.targetDist - cam.dist) * k;
+  cam.shift += (cam.targetShift - cam.shift) * k;
+  applyCamera();
 }
 
 window.addEventListener('resize', resize);
@@ -273,6 +405,8 @@ resize();
 
 let meterClock = 0;
 let saveClock = 0;
+let idleTime = 0;
+let nextShowOff = 30; // sekuntia: kuinka kauan koira seisoo ennen kuin näyttää opitun tempun itsestään
 
 renderer.setAnimationLoop((timestamp) => {
   timer.update(timestamp);
@@ -281,6 +415,19 @@ renderer.setAnimationLoop((timestamp) => {
   const now = timer.getElapsed();
 
   dog.update(dt, now);
+  smoothCamera(dt);
+
+  // Iloinen koira esittelee joskus oppimiaan temppuja itsestään.
+  if (dog.mode === 'idle' && !gesture && !ui.tricksOpen) idleTime += dt;
+  else idleTime = 0;
+  if (idleTime > nextShowOff) {
+    idleTime = 0;
+    nextShowOff = 25 + Math.random() * 25;
+    const learned = learnedTricks(state);
+    if (learned.length > 0 && state.happiness > 60) {
+      dog.performTrick(learned[Math.floor(Math.random() * learned.length)].id, trickHooks);
+    }
+  }
 
   if (dog.ready) {
     const tag = toScreen(dog.labelPosition(_v));
@@ -294,6 +441,7 @@ renderer.setAnimationLoop((timestamp) => {
     meterClock = 0;
     decay(state);
     ui.setMeters(state);
+    if (ui.tricksOpen) renderTricks(); // päivittää esim. lepoajan laskurin
   }
   if (saveClock > 15) {
     saveClock = 0;

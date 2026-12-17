@@ -7,6 +7,7 @@
 //   petRelease rapsutus loppui, pää nousee takaisin
 //   walk       kävelee jonnekin (esim. kupille)
 //   eat        syö kupista
+//   trick      tekee temppua
 // Tilan avulla estetään esim. hyppääminen kesken syömisen.
 
 import * as THREE from 'three';
@@ -22,6 +23,10 @@ const EAT_REACH = 0.55;     // kuinka kaukana kupista koiran keskikohta seisoo s
 // (sekunteina), ettei pää nouse joka kierroksella. Arvot on katsottu tämän mallin animaatiosta.
 const EAT_LOOP_START = 0.7;
 const EAT_LOOP_END = 2.0;
+const SPIN_TIME = 1.3;      // pyörähdyksen kesto (s)
+const LAP_RADIUS = 0.5;     // juoksukierroksen säde
+const LAP_SPEED = 1.7;      // laukan nopeus (yksikköä sekunnissa)
+const PLAY_DEAD_TIME = 2.0; // kauanko koira makaa "Pum!"-tempussa (s)
 
 // Etsii animaation nimen perusteella. Mallien animaatioiden nimet vaihtelevat,
 // joten etsitään useammalla vaihtoehdolla järjestyksessä.
@@ -62,6 +67,7 @@ export class Dog {
     this.wagUntil = 0;
     this.reactionCount = 0;
     this.eatLooping = false;
+    this.now = 0;
     this.task = null;              // meneillään oleva liike: kävely, kääntyminen tai odotus
 
     this._savedTailQ = new THREE.Quaternion();
@@ -69,7 +75,7 @@ export class Dog {
   }
 
   get ready() { return this.mode !== 'loading'; }
-  get busy() { return this.mode === 'walk' || this.mode === 'eat'; }
+  get busy() { return this.mode === 'walk' || this.mode === 'eat' || this.mode === 'trick'; }
 
   load() {
     return new Promise((resolve, reject) => {
@@ -122,6 +128,11 @@ export class Dog {
     const pet = findClip(clips, [/head_?low/i], [idle]);
     const walk = findClip(clips, [/^walk$/i, /walk/i]);
     const eat = findClip(clips, [/^eating$/i, /(^|_)eat/i]); // huom: pelkkä /eat/ osuisi myös "Death"-animaatioon
+    // Temppujen animaatiot:
+    const speak = findClip(clips, [/^attack$/i, /bark/i]);         // syöksähdys eteenpäin = "Hau!"
+    const playDead = findClip(clips, [/^death$/i]);                // kaatuu kyljelleen = "Pum!"
+    const gallop = findClip(clips, [/^gallop$/i, /run/i]);         // laukka juoksukierrokseen
+    const confused = findClip(clips, [/hit_?react_?1/i, /hit/i]);  // hämmentynyt, kun temppu ei onnistu
 
     const make = (clip, once) => {
       if (!clip) return null;
@@ -135,6 +146,7 @@ export class Dog {
     this.actions = {
       idle: make(idle), jump: make(jump, true), happy: make(happy, true), pet: make(pet, true),
       walk: make(walk), eat: make(eat, true),
+      speak: make(speak, true), playDead: make(playDead, true), gallop: make(gallop), confused: make(confused, true),
     };
 
     // Kun kertaluonteinen animaatio loppuu, palataan idleen.
@@ -239,6 +251,78 @@ export class Dog {
     });
   }
 
+  // --- Temput -------------------------------------------------------------------
+
+  // Tekee tempun. hooks.say(teksti) näyttää puhekuplan koiran pään päällä.
+  async performTrick(id, hooks = {}) {
+    if (this.busy) return;
+    if (this.mode === 'pet') this.stopPetting();
+    this.mode = 'trick';
+    this.wagUntil = 0;
+
+    if (id === 'spin') {
+      // Pyörähdys: käännetään koiraa täysi kierros kävelyanimaation aikana.
+      this.fadeTo(this.actions.walk, 0.2);
+      if (this.actions.walk) this.actions.walk.timeScale = 1.6;
+      await this.spin(Math.PI * 2, SPIN_TIME);
+      if (this.actions.walk) this.actions.walk.timeScale = 1;
+    } else if (id === 'speak') {
+      this.fadeTo(this.actions.speak, 0.15);
+      await this.wait(0.35);
+      hooks.say?.('Hau!');
+      await this.wait(this.clipTime(this.actions.speak) - 0.35);
+    } else if (id === 'lap') {
+      // Juoksukierros: laukka ympyrää pitkin takaisin kotipaikalle.
+      const center = this.home.clone().add(new THREE.Vector3(-LAP_RADIUS, 0, 0));
+      this.fadeTo(this.actions.walk, 0.2);
+      await this.turnTo(Math.PI); // ympyrän alussa koira juoksee poispäin kamerasta
+      this.fadeTo(this.actions.gallop, 0.2);
+      await this.runCircle(center, LAP_RADIUS, LAP_SPEED);
+      this.fadeTo(this.actions.walk, 0.3);
+      await this.turnTo(this.homeYaw);
+    } else if (id === 'playDead') {
+      hooks.say?.('Pum!');
+      this.fadeTo(this.actions.playDead, 0.2);
+      await this.wait(this.clipTime(this.actions.playDead) + PLAY_DEAD_TIME);
+      // Ylös noustaan liukumalla hitaasti makuulta takaisin seisoma-asentoon.
+      this.fadeTo(this.actions.idle, 0.9);
+      await this.wait(0.9);
+      this.wagUntil = 0;
+    }
+
+    this.root.position.copy(this.home);
+    this.wagUntil = Math.max(this.wagUntil, this.now + 1.2);
+    this.toIdle(0.3);
+  }
+
+  // Epäonnistunut yritys: koira katsoo hämmentyneenä ylös.
+  async confused(hooks = {}) {
+    if (this.busy) return;
+    if (this.mode === 'pet') this.stopPetting();
+    this.mode = 'trick';
+    hooks.say?.('?');
+    this.fadeTo(this.actions.confused, 0.2);
+    await this.wait(this.clipTime(this.actions.confused) + 0.4);
+    this.toIdle(0.4);
+  }
+
+  clipTime(action) {
+    return action ? action.getClip().duration : 0.5;
+  }
+
+  spin(angle, seconds) {
+    return new Promise((resolve) => {
+      this.task = { type: 'spin', speed: angle / seconds, left: angle, resolve };
+    });
+  }
+
+  // Juoksee täyden ympyrän keskipisteen ympäri. Koira aloittaa ympyrän itäisimmästä pisteestä.
+  runCircle(center, radius, speed) {
+    return new Promise((resolve) => {
+      this.task = { type: 'circle', center, radius, omega: speed / radius, angle: 0, resolve };
+    });
+  }
+
   updateTask(dt) {
     const task = this.task;
     if (!task) return;
@@ -271,6 +355,22 @@ export class Dog {
       }
     } else if (task.type === 'turn') {
       done = turnToward(task.yaw) < 0.01;
+    } else if (task.type === 'spin') {
+      const step = Math.min(task.left, task.speed * dt);
+      root.rotation.y += step;
+      task.left -= step;
+      done = task.left <= 0;
+    } else if (task.type === 'circle') {
+      // Kulma kasvaa tasaisesti; paikka lasketaan ympyrän yhtälöstä ja suunta tangentista.
+      task.angle = Math.min(Math.PI * 2, task.angle + task.omega * dt);
+      const a = task.angle;
+      root.position.set(
+        task.center.x + Math.cos(a) * task.radius,
+        0,
+        task.center.z - Math.sin(a) * task.radius,
+      );
+      root.rotation.y = Math.atan2(-Math.sin(a), -Math.cos(a));
+      done = task.angle >= Math.PI * 2;
     } else if (task.type === 'wait') {
       task.elapsed += dt;
       task.onProgress?.(Math.min(1, task.elapsed / task.seconds));
@@ -287,6 +387,7 @@ export class Dog {
 
   update(dt, now) {
     if (!this.ready) return;
+    this.now = now;
     this.updateTask(dt);
 
     // Rapsutettaessa pää pysähtyy alas niin pitkäksi aikaa kuin sormi liikkuu.

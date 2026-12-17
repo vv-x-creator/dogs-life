@@ -1,4 +1,4 @@
-// Koiran tila: kylläisyys ja ilo (0–100) sekä laskurit tulevaa temppujen oppimista varten.
+// Koiran tila: kylläisyys ja ilo (0–100), temppujen taidot ja tekemisten laskurit.
 //
 // Tila tallennetaan selaimen localStorageen, eli se säilyy tällä laitteella ja tässä
 // selaimessa. Myöhemmin Supabase-vaiheessa vain loadState() ja saveState() vaihtuvat
@@ -25,6 +25,8 @@ export function createState(dogId) {
     happiness: 70,
     updatedAt: Date.now(),
     counts: { taps: 0, pets: 0, meals: 0 },
+    tricks: {},                                       // tempun id → taito 0–100
+    training: { streak: 0, lastAt: 0, restUntil: 0 }, // harjoitussarja ja lepoaika
   };
 }
 
@@ -45,6 +47,12 @@ export function loadState(dogId) {
     if (Number.isFinite(saved.happiness)) state.happiness = clamp(saved.happiness);
     if (Number.isFinite(saved.updatedAt)) state.updatedAt = Math.min(saved.updatedAt, Date.now());
     Object.assign(state.counts, saved.counts);
+    for (const [id, skill] of Object.entries(saved.tricks || {})) {
+      if (Number.isFinite(skill)) state.tricks[id] = clamp(skill);
+    }
+    for (const key of Object.keys(state.training)) {
+      if (Number.isFinite(saved.training?.[key])) state.training[key] = saved.training[key];
+    }
   }
   // Lasketaan, paljonko mittarit ovat laskeneet sillä aikaa, kun sivu oli kiinni.
   decay(state);

@@ -43,7 +43,22 @@
         <div class="bar"><div class="fill happiness" id="happiness"></div></div>
       </div>
     </div>
-    <button id="feed" type="button">Ruoki</button>
+    <div class="buttons">
+      <button id="feed" type="button">Ruoki</button>
+      <button id="tricks-open" type="button">Temput <span id="tricks-count" class="count">0/4</span></button>
+    </div>
+  </div>
+
+  <!-- Temppulista: avautuu alhaalta Temput-napista -->
+  <div id="tricks" class="sheet" hidden>
+    <div class="sheet-card" role="dialog" aria-labelledby="tricks-title">
+      <div class="sheet-head">
+        <h2 id="tricks-title">Temput</h2>
+        <button id="tricks-close" type="button" aria-label="Sulje">✕</button>
+      </div>
+      <p id="tricks-status" hidden></p>
+      <ul id="tricks-list"></ul>
+    </div>
   </div>
 
   <script type="module" src="main.js"></script>
